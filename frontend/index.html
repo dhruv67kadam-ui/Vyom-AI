@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VYOM Advanced</title>
+    <!-- Marked.js for Premium ChatGPT/Gemini Table Rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+        
+        body { background-color: #0b0b0d; color: #e3e3e6; height: 100vh; display: flex; overflow: hidden; transition: background-color 0.8s ease; }
+        body.deep-mode { background-color: #030303; } 
+        body.fast-mode { background-color: #0b0b0d; }
+
+        /* Overlays & Animations */
+        #fade-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity 0.4s ease-in-out; }
+        .fade-active { opacity: 0.85 !important; }
+        @keyframes chatBlink { 0% { opacity: 1; } 50% { opacity: 0.3; filter: blur(2px); } 100% { opacity: 1; filter: blur(0px); } }
+        .chat-blink-anim { animation: chatBlink 0.6s ease-in-out; }
+
+        /* Sidebar Styling */
+        .sidebar { width: 260px; min-width: 260px; background-color: #111113; border-right: 1px solid rgba(255,255,255,0.04); display: flex; flex-direction: column; transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 20; }
+        .sidebar.hidden { margin-left: -260px; }
+        .sidebar-header { padding: 24px 20px 10px 20px; }
+        .logo { font-size: 20px; font-weight: 600; color: #ffffff; margin-bottom: 24px; display: flex; align-items: center; gap: 12px; letter-spacing: 0.5px; }
+        .logo-svg { fill: none; stroke: url(#gradient); stroke-width: 2.5; stroke-linecap: round; }
+        .new-chat-btn { background: #1c1c1e; color: #fff; border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 12px; cursor: pointer; width: 100%; font-weight: 500; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .new-chat-btn:hover { background: #252528; border-color: rgba(255,255,255,0.15); }
+        .history-container { flex: 1; overflow-y: auto; padding: 10px 20px; display: flex; flex-direction: column; gap: 6px; }
+        .history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; cursor: pointer; transition: 0.2s; color: #9a9a9e; font-size: 13.5px; }
+        .history-item:hover, .history-item.active { background: #1c1c1e; color: #fff; }
+        .history-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+        .delete-btn { background: none; border: none; color: #ff453a; font-size: 15px; cursor: pointer; opacity: 0; transition: 0.2s; }
+        .history-item:hover .delete-btn { opacity: 1; }
+
+        /* Workspace & Topbar */
+        .main-content { flex: 1; display: flex; flex-direction: column; position: relative; min-width: 0; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; position: absolute; top: 0; width: 100%; z-index: 10; background: linear-gradient(rgba(11,11,13,0.9) 50%, transparent); }
+        .menu-btn { background: transparent; border: none; color: #8e8e93; font-size: 22px; cursor: pointer; padding: 4px; display: flex; align-items: center; }
+        .menu-btn:hover { color: #fff; }
+        .model-selector { position: relative; display: flex; justify-content: center; flex: 1; }
+        .selector-btn { background: #1c1c1e; color: #e3e3e6; border: 1px solid rgba(255,255,255,0.08); padding: 8px 20px; border-radius: 20px; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); min-width: 160px; justify-content: center; transition: 0.2s; z-index: 21; }
+        .selector-btn:hover { background: #252528; }
+        .dropdown-menu { position: absolute; top: 125%; background: #1c1c1e; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; width: 200px; display: none; flex-direction: column; padding: 6px; z-index: 100; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .dropdown-menu.show { display: flex; }
+        .dropdown-item { padding: 10px 14px; color: #c7c7cc; cursor: pointer; border-radius: 8px; font-size: 14px; }
+        .dropdown-item:hover, .dropdown-item.active { background: #2c2c2e; color: #fff; }
+
+        .pulse-anim { animation: pulse 0.3s ease-in-out !important; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 💬 Premium Chat Window */
+        #chat-box { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 36px; padding: 90px 18% 140px 18%; scroll-behavior: smooth; }
+        .message { display: flex; gap: 24px; width: 100%; transition: opacity 0.3s; }
+        .message.user { flex-direction: row-reverse; }
+        .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; flex-shrink: 0; }
+        .vyom .avatar { background: #fff; color: #000; box-shadow: 0 2px 8px rgba(255,255,255,0.15); }
+        .user .avatar { background: #2c2c2e; color: #fff; border: 1px solid rgba(255,255,255,0.05); }
+        
+        .msg-content { display: flex; flex-direction: column; width: 100%; align-items: flex-start; }
+        .message.user .msg-content { align-items: flex-end; }
+        .text-container { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
+        .message.user .text-container { flex-direction: row-reverse; justify-content: flex-start; }
+        
+        .text { line-height: 1.75; font-size: 15.5px; color: #e3e3e6; max-width: 88%; }
+        .user .text { text-align: right; color: #ffffff; background: #1c1c1e; padding: 12px 18px; border-radius: 18px; border-top-right-radius: 4px; }
+        
+        /* ✏️ Edit Feature UI */
+        .edit-btn { background: transparent; border: none; color: #8e8e93; cursor: pointer; padding: 8px; border-radius: 8px; opacity: 0; transition: 0.2s; margin-top: 4px; display: flex; align-items: center; justify-content: center; }
+        .message.user:hover .edit-btn { opacity: 1; }
+        .edit-btn:hover { background: #2c2c2e; color: #fff; }
+        
+        .edit-box { width: 100%; max-width: 88%; background: #1c1c1e; border: 1px solid rgba(255,255,255,0.2); border-radius: 16px; padding: 16px; display: none; flex-direction: column; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+        .edit-box textarea { width: 100%; background: transparent; border: none; color: #fff; font-size: 15.5px; outline: none; resize: vertical; min-height: 80px; font-family: 'Inter', sans-serif; line-height: 1.6; }
+        .edit-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .btn-cancel { background: transparent; color: #e3e3e6; border: 1px solid rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;}
+        .btn-save { background: #fff; color: #000; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+        .btn-save:hover { background: #e5e5ea; }
+        .btn-cancel:hover { background: #2c2c2e; }
+
+        /* Markdown Styling */
+        .text table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14.5px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+        .text th { background-color: #1c1c1e; color: #ffffff; font-weight: 600; padding: 12px 16px; text-align: left; border-bottom: 2px solid rgba(255,255,255,0.1); }
+        .text td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #d1d1d6; background-color: #131316; }
+        .text tr:last-child td { border-bottom: none; }
+        .text ul, .text ol { margin-left: 24px; padding: 4px 0; }
+        .text h3, .text h4 { color: #ffffff; margin: 18px 0 8px 0; font-weight: 600; }
+
+        .thinking { display: flex; align-items: center; gap: 12px; color: #bf5af2; font-style: italic; font-weight: 500; font-size: 14.5px; }
+        .thinking-spinner { width: 16px; height: 16px; border: 2px solid rgba(191, 90, 242, 0.2); border-top-color: #bf5af2; border-radius: 50%; animation: spin 0.8s linear infinite; }
+
+        /* Floating Input Area */
+        .input-wrapper { position: absolute; bottom: 0; left: 0; right: 0; padding: 35px 18%; display: flex; justify-content: center; z-index: 10; }
+        body.fast-mode .input-wrapper { background: linear-gradient(transparent, #0b0b0d 75%); }
+        body.deep-mode .input-wrapper { background: linear-gradient(transparent, #030303 75%); }
+        .input-area { width: 100%; max-width: 750px; display: flex; align-items: center; gap: 14px; background: #1c1c1e; border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 8px 8px 8px 24px; box-shadow: 0 12px 48px rgba(0,0,0,0.6); transition: border-color 0.2s;}
+        .input-area:focus-within { border-color: rgba(255,255,255,0.2); }
+        input { flex: 1; background: transparent; border: none; color: #fff; font-size: 15.5px; outline: none; }
+        input::placeholder { color: #636366; }
+        button.action-btn { background: #fff; color: #000; border: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        button.action-btn:hover { background: #e5e5ea; transform: scale(1.05); }
+        button.action-btn.stop-mode { border-radius: 12px; background: #3a3a3c; color: #fff; } 
+        button.action-btn.stop-mode:hover { background: #48484a; }
+    </style>
+</head>
+<body class="fast-mode">
+    
+    <div id="fade-overlay"></div>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <svg width="24" height="24" viewBox="0 0 24 24">
+                    <defs>
+                        <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#bf5af2" />
+                            <stop offset="100%" stop-color="#5ea33a" />
+                        </linearGradient>
+                    </defs>
+                    <path class="logo-svg" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                </svg>
+                VYOM
+            </div>
+            <button class="new-chat-btn" onclick="startNewChat()">+ New Chat</button>
+        </div>
+        <div class="history-container" id="historyList"></div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+            <div class="model-selector">
+                <button class="selector-btn" onclick="toggleDropdown()" id="current-mode-display">⚡ Fast Thinking <span>▾</span></button>
+                <div class="dropdown-menu" id="modeDropdown">
+                    <div class="dropdown-item active" id="btn-fast" onclick="setMode('fast')">⚡ Fast Thinking</div>
+                    <div class="dropdown-item" id="btn-deep" onclick="setMode('deep')">🧠 Deep Thinking</div>
+                </div>
+            </div>
+            <div style="width: 24px;"></div>
+        </header>
+
+        <div id="chat-box"></div>
+
+        <div class="input-wrapper">
+            <div class="input-area">
+                <input type="text" id="userInput" placeholder="Ask VYOM..." onkeypress="handleKeyPress(event)" autocomplete="off">
+                <button class="action-btn" id="actionBtn" onclick="handleActionClick()">
+                    <svg id="icon-send" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                    <svg id="icon-stop" style="display: none;" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentMode = 'fast';
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('userInput');
+        const sidebar = document.getElementById('sidebar');
+        const dropdown = document.getElementById('modeDropdown');
+        const modeDisplay = document.getElementById('current-mode-display');
+        const historyList = document.getElementById('historyList');
+        const fadeOverlay = document.getElementById('fade-overlay');
+        
+        const actionBtn = document.getElementById('actionBtn');
+        const iconSend = document.getElementById('icon-send');
+        const iconStop = document.getElementById('icon-stop');
+
+        let abortController = null;
+        let isGenerating = false;
+        let currentSessionId = Date.now().toString();
+        let chatHistory = []; 
+        let allSessions = JSON.parse(localStorage.getItem('vyom_sessions')) || {};
+
+        function saveToMemory(role, content) {
+            chatHistory.push({ role, content });
+            if (!allSessions[currentSessionId]) {
+                const title = content.substring(0, 22) + (content.length > 22 ? "..." : "");
+                allSessions[currentSessionId] = { title: title, messages: [] };
+                renderSidebarHistory();
+            }
+            allSessions[currentSessionId].messages.push({ role, content });
+            localStorage.setItem('vyom_sessions', JSON.stringify(allSessions));
+        }
+
+        function renderSidebarHistory() {
+            historyList.innerHTML = '';
+            Object.entries(allSessions).reverse().forEach(([id, data]) => {
+                const div = document.createElement('div');
+                div.className = `history-item ${id === currentSessionId ? 'active' : ''}`;
+                div.innerHTML = `
+                    <div class="history-title">${data.title}</div>
+                    <button class="delete-btn" onclick="deleteSession('${id}', event)">🗑️</button>
+                `;
+                div.onclick = () => loadSession(id);
+                historyList.appendChild(div);
+            });
+        }
+
+        function deleteSession(id, event) {
+            event.stopPropagation();
+            delete allSessions[id];
+            localStorage.setItem('vyom_sessions', JSON.stringify(allSessions));
+            if (id === currentSessionId) startNewChat();
+            else renderSidebarHistory();
+        }
+
+        function loadSession(id) {
+            if (isGenerating) stopGeneration(); 
+            currentSessionId = id;
+            chatHistory = [...allSessions[id].messages];
+            renderSidebarHistory();
+            chatBox.innerHTML = '';
+            chatHistory.forEach(msg => {
+                addMessage(msg.content, msg.role, msg.role === 'user' ? 'U' : 'V');
+            });
+        }
+
+        function startNewChat() {
+            if (isGenerating) stopGeneration();
+            currentSessionId = Date.now().toString();
+            chatHistory = [];
+            chatBox.innerHTML = `
+                <div class="message vyom">
+                    <div class="avatar">V</div>
+                    <div class="msg-content">
+                        <div class="text">Hi, I am VYOM. How can I assist you today?</div>
+                    </div>
+                </div>
+            `;
+            renderSidebarHistory();
+        }
+
+        function toggleSidebar() { sidebar.classList.toggle('hidden'); }
+        function toggleDropdown() { dropdown.classList.toggle('show'); }
+        
+        async function setMode(mode) {
+            if(currentMode === mode) return;
+            dropdown.classList.remove('show');
+            fadeOverlay.classList.add('fade-active');
+            modeDisplay.innerHTML = '⏳ Processing...';
+            
+            document.querySelectorAll('.message').forEach(msg => {
+                msg.classList.remove('chat-blink-anim');
+                void msg.offsetWidth; 
+                msg.classList.add('chat-blink-anim');
+            });
+
+            await new Promise(res => setTimeout(res, 400)); 
+            currentMode = mode;
+            document.body.className = mode === 'deep' ? 'deep-mode' : 'fast-mode';
+            
+            document.querySelectorAll('.dropdown-item').forEach(el => el.classList.remove('active'));
+            document.getElementById(`btn-${mode}`).classList.add('active');
+            modeDisplay.innerHTML = mode === 'fast' ? '⚡ Fast Thinking <span>▾</span>' : '🧠 Deep Thinking <span>▾</span>';
+            
+            fadeOverlay.classList.remove('fade-active');
+            modeDisplay.classList.remove('pulse-anim');
+            void modeDisplay.offsetWidth; 
+            modeDisplay.classList.add('pulse-anim');
+        }
+
+        function handleKeyPress(event) { 
+            if (event.key === 'Enter') {
+                if (!isGenerating) sendMessage(); 
+            }
+        }
+
+        function handleActionClick() {
+            if (isGenerating) stopGeneration();
+            else sendMessage();
+        }
+
+        function setButtonState(generating) {
+            isGenerating = generating;
+            if (generating) {
+                actionBtn.classList.add('stop-mode');
+                iconSend.style.display = 'none';
+                iconStop.style.display = 'block';
+            } else {
+                actionBtn.classList.remove('stop-mode');
+                iconSend.style.display = 'block';
+                iconStop.style.display = 'none';
+            }
+        }
+
+        function stopGeneration() {
+            if (abortController) abortController.abort(); 
+            setButtonState(false);
+        }
+
+        /* ✏️ EDIT FEATURE LOGIC */
+        function openEdit(id) {
+            document.getElementById(`text-container-${id}`).style.display = 'none';
+            document.getElementById(`edit-box-${id}`).style.display = 'flex';
+        }
+
+        function cancelEdit(id) {
+            document.getElementById(`text-container-${id}`).style.display = 'flex';
+            document.getElementById(`edit-box-${id}`).style.display = 'none';
+        }
+
+        function saveEdit(id) {
+            if(isGenerating) stopGeneration();
+            
+            const newText = document.getElementById(`edit-area-${id}`).value.trim();
+            if(!newText) return;
+
+            const wrapper = document.getElementById(`wrapper-${id}`);
+            const allMessages = Array.from(chatBox.querySelectorAll('.message'));
+            const targetIndex = allMessages.indexOf(wrapper);
+            
+            // Remove the edited message and everything below it from the Screen
+            for (let i = targetIndex; i < allMessages.length; i++) {
+                allMessages[i].remove();
+            }
+            
+            // Sync Memory: Slice array perfectly to forget the future chat
+            const spliceIndex = Math.max(0, targetIndex - 1); 
+            chatHistory = chatHistory.slice(0, spliceIndex);
+            
+            if (allSessions[currentSessionId]) {
+                allSessions[currentSessionId].messages = chatHistory.slice();
+                localStorage.setItem('vyom_sessions', JSON.stringify(allSessions));
+            }
+
+            // Fire off the new message
+            userInput.value = newText;
+            sendMessage();
+        }
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            addMessage(text, 'user', 'U');
+            saveToMemory('user', text);
+            userInput.value = '';
+
+            const thinkingHTML = currentMode === 'deep' 
+                ? `<div class="thinking"><div class="thinking-spinner"></div> Researching and analyzing deeply...</div>` 
+                : `<div class="thinking"><div class="thinking-spinner" style="border-top-color:#fff;"></div> Processing...</div>`;
+            
+            const vyomTextId = addMessage(thinkingHTML, 'vyom', 'V');
+            const vyomTextElement = document.getElementById(vyomTextId);
+
+            abortController = new AbortController();
+            setButtonState(true);
+
+            try {
+                const response = await fetch('http://localhost:8000/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: text, mode: currentMode, history: chatHistory.slice(0, -1) }),
+                    signal: abortController.signal
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                let isFirstChunk = true;
+                let rawMarkdown = "";
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    if (isFirstChunk) { vyomTextElement.innerHTML = ''; isFirstChunk = false; }
+                    
+                    rawMarkdown += decoder.decode(value);
+                    vyomTextElement.innerHTML = marked.parse(rawMarkdown);
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+                
+                if (isGenerating) {
+                    saveToMemory('assistant', rawMarkdown);
+                    setButtonState(false);
+                }
+
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    vyomTextElement.innerHTML += "<br><br><em style='color:#a3a3a3; font-size: 13px;'>[ Generation Stopped ]</em>";
+                    saveToMemory('assistant', vyomTextElement.innerText);
+                } else {
+                    vyomTextElement.innerHTML = "<span style='color: #ff453a;'>Backend connection failed!</span>";
+                }
+                setButtonState(false);
+            }
+        }
+
+        function addMessage(text, sender, initial) {
+            const id = 'msg-' + Math.random().toString(36).substr(2, 9);
+            const parsedContent = (sender === 'vyom' && !text.includes('thinking')) ? marked.parse(text) : text;
+            
+            // Only add Edit UI if the sender is the User
+            let editHtml = '';
+            if (sender === 'user') {
+                const safeText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                editHtml = `
+                    <div class="edit-box" id="edit-box-${id}">
+                        <textarea id="edit-area-${id}">${safeText}</textarea>
+                        <div class="edit-actions">
+                            <button class="btn-cancel" onclick="cancelEdit('${id}')">Cancel</button>
+                            <button class="btn-save" onclick="saveEdit('${id}')">Save & Submit</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const html = `
+                <div class="message ${sender}" id="wrapper-${id}">
+                    <div class="avatar">${initial}</div>
+                    <div class="msg-content">
+                        <div class="text-container" id="text-container-${id}">
+                            <div class="text" id="${id}">${parsedContent}</div>
+                            ${sender === 'user' ? `
+                                <button class="edit-btn" onclick="openEdit('${id}')" title="Edit Message">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                                </button>
+                            ` : ''}
+                        </div>
+                        ${editHtml}
+                    </div>
+                </div>
+            `;
+            
+            chatBox.insertAdjacentHTML('beforeend', html);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return id;
+        }
+
+        if(Object.keys(allSessions).length === 0) startNewChat();
+        else renderSidebarHistory();
+    </script>
+</body>
+</html>
